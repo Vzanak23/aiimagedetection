@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+{% block title %}Reports - Object Detection System{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 class="card-title">📈 Detection Reports</h2>
+    
+    <!-- Filters -->
+    <div class="grid grid-4" style="margin-bottom: 20px;">
+        <div class="form-group">
+            <label class="form-label">Start Date</label>
+            <input type="date" class="form-input" id="startDate">
+        </div>
+        <div class="form-group">
+            <label class="form-label">End Date</label>
+            <input type="date" class="form-input" id="endDate">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Label Filter</label>
+            <input type="text" class="form-input" id="labelFilter" placeholder="Search label...">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Verdict</label>
+            <select class="form-select" id="verdictFilter">
+                <option value="">All</option>
+                <option value="OK">OK</option>
+                <option value="NOK">NOK</option>
+                <option value="REVIEW">Review</option>
+            </select>
+        </div>
+    </div>
+    
+    <!-- Action Buttons -->
+    <div class="btn-group" style="margin-bottom: 20px;">
+        <button class="btn btn-primary" onclick="generateReport()">🔍 Generate Report</button>
+        <button class="btn btn-success" onclick="exportCSV()">📥 Export CSV</button>
+        <button class="btn btn-secondary" onclick="resetFilters()">🔄 Reset Filters</button>
+    </div>
+</div>
+
+<!-- Summary Statistics -->
+<div class="grid grid-4" id="summarySection" style="display: none; margin-bottom: 20px;">
+    <div class="stat-box">
+        <div class="stat-value" id="summaryTotal">0</div>
+        <div class="stat-label">Total Records</div>
+    </div>
+    <div class="stat-box" style="background: linear-gradient(135deg, #10b981, #059669);">
+        <div class="stat-value" id="summaryOK">0</div>
+        <div class="stat-label">OK Detections</div>
+    </div>
+    <div class="stat-box" style="background: linear-gradient(135deg, #ef4444, #dc2626);">
+        <div class="stat-value" id="summaryNOK">0</div>
+        <div class="stat-label">NOK Detections</div>
+    </div>
+    <div class="stat-box" style="background: linear-gradient(135deg, #f59e0b, #d97706);">
+        <div class="stat-value" id="summaryAvgConf">0%</div>
+        <div class="stat-label">Avg Confidence</div>
+    </div>
+</div>
+
+<!-- Report Table -->
+<div class="card">
+    <div id="reportContainer">
+        <div class="text-center" style="padding: 40px;">
+            <p style="color: #6b7280; font-size: 1.1rem;">Click "Generate Report" to view detection data</p>
+        </div>
+    </div>
+</div>
+
+<!-- Image Preview Modal -->
+<div class="modal" id="imageModal" onclick="closeImageModal()">
+    <div style="position: relative; max-width: 90%; max-height: 90%; margin: auto;">
+        <button class="modal-close" style="position: absolute; top: 10px; right: 10px; z-index: 10;">&times;</button>
+        <img id="modalImage" src="" alt="Detection Image" style="max-width: 100%; max-height: 90vh; border-radius: 12px;">
+    </div>
+</div>
+
+<script>
+let currentReportData = [];
+
+// Set default dates (last 7 days)
+document.addEventListener('DOMContentLoaded', function() {
+    const today = new Date();
+    const lastWeek = new Date(today);
+    lastWeek.setDate(lastWeek.getDate() - 7);
+    
+    document.getElementById('startDate').valueAsDate = lastWeek;
+    document.getElementById('endDate').valueAsDate = today;
+});
+
+// Generate report
+function generateReport() {
+    const startDate = document.getElementById('startDate').value;
+    const endDate = document.getElementById('endDate').value;
+    const labelFilter = document.getElementById('labelFilter').value;
+    const verdictFilter = document.getElementById('verdictFilter').value;
+    
+    let url = '/api/report?';
+    if (startDate) url += `start_date=${startDate}&`;
+    if (endDate) url += `end_date=${endDate}&`;
+    if (labelFilter) url += `label=${labelFilter}&`;
+    if (verdictFilter) url += `verdict=${verdictFilter}`;
+    
+    // Show loading
+    document.getElementById('reportContainer').innerHTML = `
+        <div class="text-center" style="padding: 40px;">
+            <div class="spinner"></div>
+            <p>Generating report...</p>
+        </div>
+    `;
+    
+    fetch(url)
+        .then(r => r.json())
+        .then(data => {
+            currentReportData = data;
+            displayReport(data);
+            updateSummary(data);
+        })
+        .catch(err => {
+            document.getElementById('reportContainer').innerHTML = `
+                <div class="alert alert-error">Failed to generate report</div>
+            `;
+        });
+}
+
+// Display report
+function displayReport(data) {
+    const container = document.getElementById('reportContainer');
+    
+    if (data.length === 0) {
+        container.innerHTML = `
+            <div class="text-center" style="padding: 40px;">
+                <p style="color: #6b7280; font-size: 1.1rem;">No records found for the selected filters</p>
+            </div>
+        `;
+        return;
+    }
+    
+    container.innerHTML = `
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Time</th>
+                        <th>Camera</th>
+                        <th>Label</th>
+                        <th>Confidence</th>
+                        <th>Mode</th>
+                        <th>Verdict</th>
+                        <th>Image</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${data.map(record => `
+                        <tr>
+                            <td>${record.id}</td>
+                            <td>${new Date(record.detection_time).toLocaleString()}</td>
+                            <td>${record.camera_name || 'N/A'}</td>
+                            <td><strong>${record.class_name}</strong></td>
+                            <td>${(record.confidence * 100).toFixed(1)}%</td>
+                            <td><span class="badge badge-${record.mode === 'auto' ? 'info' : 'warning'}">${record.mode.toUpperCase()}</span></td>
+                            <td>
+                                <select class="badge badge-${getVerdictClass(record.verdict)}" 
+                                        style="border: none; cursor: pointer; font-weight: 600;"
+                                        onchange="updateVerdict(${record.id}, this.value)">
+                                    <option value="" ${!record.verdict ? 'selected' : ''}>PENDING</option>
+                                    <option value="OK" ${record.verdict === 'OK' ? 'selected' : ''}>OK</option>
+                                    <option value="NOK" ${record.verdict === 'NOK' ? 'selected' : ''}>NOK</option>
+                                    <option value="REVIEW" ${record.verdict === 'REVIEW' ? 'selected' : ''}>REVIEW</option>
+                                </select>
+                            </td>
+                            <td>
+                                ${record.image_path ? 
+                                    `<img src="#" onclick="showImage('${record.image_path}')" 
+                                          style="width: 60px; height: 40px; object-fit: cover; border-radius: 4px; cursor: pointer; background: #e5e7eb;"
+                                          onerror="this.style.display='none'">` : 
+                                    '<span style="color: #6b7280;">No image</span>'}
+                            </td>
+                            <td>
+                                <button class="btn btn-sm btn-secondary" onclick="viewDetails(${record.id})">👁️</button>
+                            </td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        </div>
+    `;
+}
+
+// Get verdict class for badge
+function getVerdictClass(verdict) {
+    const classes = {
+        'OK': 'success',
+        'NOK': 'danger',
+        'REVIEW': 'warning'
+    };
+    return classes[verdict] || 'info';
+}
+
+// Update summary
+function updateSummary(data) {
+    document.getElementById('summarySection').style.display = 'grid';
+    
+    const total = data.length;
+    const okCount = data.filter(d => d.verdict === 'OK').length;
+    const nokCount = data.filter(d => d.verdict === 'NOK').length;
+    const avgConf = data.length > 0 
+        ? (data.reduce((sum, d) => sum + d.confidence, 0) / data.length * 100).toFixed(1)
+        : 0;
+    
+    document.getElementById('summaryTotal').textContent = total;
+    document.getElementById('summaryOK').textContent = okCount;
+    document.getElementById('summaryNOK').textContent = nokCount;
+    document.getElementById('summaryAvgConf').textContent = avgConf + '%';
+}
+
+// Update verdict
+function updateVerdict(detectionId, verdict) {
+    fetch(`/api/detections/${detectionId}/verdict`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ verdict: verdict })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'success') {
+            showAlert('Verdict updated', 'success');
+            generateReport(); // Refresh to update summary
+        } else {
+            showAlert('Failed to update verdict', 'error');
+        }
+    })
+    .catch(err => showAlert('Failed to update verdict', 'error'));
+}
+
+// Show image
+function showImage(imagePath) {
+    fetch(`/api/image/${imagePath}`)
+        .then(r => r.json())
+        .then(data => {
+            if (data.image) {
+                document.getElementById('modalImage').src = data.image;
+                document.getElementById('imageModal').classList.add('active');
+            } else {
+                showAlert('Image not found', 'error');
+            }
+        })
+        .catch(err => showAlert('Failed to load image', 'error'));
+}
+
+// Close image modal
+function closeImageModal() {
+    document.getElementById('imageModal').classList.remove('active');
+}
+
+// View details
+function viewDetails(detectionId) {
+    const record = currentReportData.find(r => r.id === detectionId);
+    if (!record) return;
+    
+    alert(`Detection Details:\n\nID: ${record.id}\nLabel: ${record.class_name}\nConfidence: ${(record.confidence * 100).toFixed(1)}%\nTime: ${new Date(record.detection_time).toLocaleString()}\nMode: ${record.mode}\nVerdict: ${record.verdict || 'Pending'}\nCamera: ${record.camera_name || 'N/A'}`);
+}
+
+// Export CSV
+function exportCSV() {
+    const startDate = document.getElementById('startDate').value;
+    const endDate = document.getElementById('endDate').value;
+    const labelFilter = document.getElementById('labelFilter').value;
+    const verdictFilter = document.getElementById('verdictFilter').value;
+    
+    let url = '/api/export_csv?';
+    if (startDate) url += `start_date=${startDate}&`;
+    if (endDate) url += `end_date=${endDate}&`;
+    if (labelFilter) url += `label=${labelFilter}&`;
+    if (verdictFilter) url += `verdict=${verdictFilter}`;
+    
+    window.open(url, '_blank');
+    showAlert('Exporting CSV...', 'success');
+}
+
+// Reset filters
+function resetFilters() {
+    const today = new Date();
+    const lastWeek = new Date(today);
+    lastWeek.setDate(lastWeek.getDate() - 7);
+    
+    document.getElementById('startDate').valueAsDate = lastWeek;
+    document.getElementById('endDate').valueAsDate = today;
+    document.getElementById('labelFilter').value = '';
+    document.getElementById('verdictFilter').value = '';
+    
+    showAlert('Filters reset', 'info');
+}
+
+// Helper function for alerts
+function showAlert(message, type = 'info') {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type}`;
+    alertDiv.textContent = message;
+    
+    const container = document.querySelector('.container');
+    container.insertBefore(alertDiv, container.firstChild);
+    
+    setTimeout(() => alertDiv.remove(), 3000);
+}
+
+// Auto-generate report on page load
+window.addEventListener('DOMContentLoaded', function() {
+    setTimeout(generateReport, 500);
+});
+</script>
+{% endblock %}

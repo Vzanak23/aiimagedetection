@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+
+<!-- STATUS BAR -->
+<div class="card status-bar">
+    <div class="status-left">
+        <span class="status-dot online"></span>
+        <span id="systemStatusText">Loading system status...</span>
+    </div>
+
+    <div class="actions">
+        <button class="btn primary" onclick="toggleDetection()">Toggle Detection</button>
+        <button class="btn success" onclick="manualCapture()">Manual Capture</button>
+    </div>
+</div>
+
+<!-- LIVE FEED -->
+<div class="card mt-2">
+
+    <div class="card-header">
+        <h3>Live Detection Feed</h3>
+        <span id="fpsCounter">FPS: --</span>
+    </div>
+
+    <div class="video-frame">
+        <img id="videoFeed" src="/video_feed">
+    </div>
+
+    <div class="toolbar mt-2">
+        <button class="btn outline" onclick="toggleROI()">ROI Zones</button>
+        <button class="btn outline" onclick="toggleBoxes()">Boxes</button>
+        <button class="btn outline" onclick="captureSnapshot()">Save Snapshot</button>
+        <button class="btn primary" onclick="openROIEditor()">Add ROI</button>
+    </div>
+
+</div>
+
+<!-- STATS -->
+<div class="stats mt-2">
+    <div class="stat-card">
+        <span>Total Today</span>
+        <strong id="statTotal">0</strong>
+    </div>
+
+    <div class="stat-card success">
+        <span>OK</span>
+        <strong id="statOK">0</strong>
+    </div>
+
+    <div class="stat-card danger">
+        <span>NOK</span>
+        <strong id="statNOK">0</strong>
+    </div>
+
+    <div class="stat-card warning">
+        <span>Avg Confidence</span>
+        <strong id="statAvgConf">0%</strong>
+    </div>
+</div>
+
+<!-- CAMERA + MODEL -->
+<div class="grid-2 mt-2">
+
+<div class="card">
+    <h3>Active Camera</h3>
+    <ul class="info">
+        <li>Name: <span id="camName"></span></li>
+        <li>Resolution: <span id="camResolution"></span></li>
+        <li>FPS: <span id="camFPS"></span></li>
+        <li>Status: <span id="camStatus" class="badge"></span></li>
+    </ul>
+    <a href="/cameras" class="btn outline mt-2">Manage Cameras</a>
+</div>
+
+<div class="card">
+    <h3>Active Model</h3>
+    <ul class="info">
+        <li>Name: <span id="modelName"></span></li>
+        <li>Type: <span id="modelType"></span></li>
+        <li>Input Size: <span id="modelInputSize"></span></li>
+        <li>Status: <span id="modelStatus" class="badge"></span></li>
+    </ul>
+    <a href="/models" class="btn outline mt-2">Manage Models</a>
+</div>
+
+</div>
+
+<!-- RECENT TABLE -->
+<div class="card mt-2">
+
+<div class="card-header">
+    <h3>Recent Detections</h3>
+    <a href="/reports" class="btn outline">View All</a>
+</div>
+
+<table class="table">
+<thead>
+<tr>
+<th>Time</th>
+<th>Label</th>
+<th>Confidence</th>
+<th>Mode</th>
+<th>Verdict</th>
+</tr>
+</thead>
+
+<tbody id="recentDetectionsBody">
+<tr><td colspan="5">Loading...</td></tr>
+</tbody>
+</table>
+
+</div>
+
+{% endblock %}

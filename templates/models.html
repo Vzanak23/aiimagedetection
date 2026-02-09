@@ -1,0 +1,316 @@
+{% extends "base.html" %}
+{% block title %}Model Management - Object Detection System{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="flex-between" style="margin-bottom: 20px;">
+        <h2 class="card-title" style="margin: 0; border: none; padding: 0;">🤖 Model Management</h2>
+        <button class="btn btn-primary" onclick="openUploadModal()">⬆️ Upload Model</button>
+    </div>
+
+    <!-- Current Active Model -->
+    <div id="activeModelInfo" class="card" style="background: linear-gradient(135deg, #2563eb, #1e40af); color: white; margin-bottom: 20px;">
+        <h3 style="margin-bottom: 15px;">📌 Active Model</h3>
+        <div id="activeModelContent">
+            <div class="spinner"></div>
+            <p>Loading active model...</p>
+        </div>
+    </div>
+
+    <!-- Model List -->
+    <div id="modelList" style="margin-top: 20px;">
+        <div class="text-center">
+            <div class="spinner"></div>
+            <p>Loading models...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Upload Model Modal -->
+<div class="modal" id="uploadModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title">Upload TFLite Model</h2>
+            <button class="modal-close" onclick="closeUploadModal()">&times;</button>
+        </div>
+        <form id="uploadForm" onsubmit="uploadModel(event)">
+            <div class="form-group">
+                <label class="form-label">Model Name *</label>
+                <input type="text" class="form-input" id="modelName" required placeholder="e.g., Defect Detection Model v2">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Description</label>
+                <textarea class="form-textarea" id="modelDescription" placeholder="Model details, training info, etc."></textarea>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">TFLite Model File * (.tflite)</label>
+                <input type="file" class="form-input" id="modelFile" accept=".tflite" required onchange="validateModelFile()">
+                <small style="color: #6b7280;">
+                    Only .tflite files are supported. Max size: 100MB
+                </small>
+            </div>
+
+            <div id="fileInfo" class="alert alert-info" style="display: none;">
+                <strong>File:</strong> <span id="fileName"></span><br>
+                <strong>Size:</strong> <span id="fileSize"></span>
+            </div>
+
+            <div class="alert alert-info">
+                <strong>Model Requirements:</strong>
+                <ul style="margin: 10px 0 0 20px;">
+                    <li>TensorFlow Lite format (.tflite)</li>
+                    <li>Compatible input/output format</li>
+                    <li>Supports object detection task</li>
+                </ul>
+            </div>
+
+            <div class="btn-group">
+                <button type="submit" class="btn btn-primary" id="uploadBtn">⬆️ Upload Model</button>
+                <button type="button" class="btn btn-secondary" onclick="closeUploadModal()">Cancel</button>
+            </div>
+
+            <div id="uploadProgress" style="display: none; margin-top: 15px;">
+                <div style="background: #e5e7eb; border-radius: 8px; height: 24px; overflow: hidden;">
+                    <div id="progressBar" style="background: #2563eb; height: 100%; width: 0%; transition: width 0.3s;"></div>
+                </div>
+                <p id="progressText" style="margin-top: 8px; text-align: center;">Uploading...</p>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+let models = [];
+
+// Load models
+function loadModels() {
+    fetch('/api/models')
+        .then(r => r.json())
+        .then(data => {
+            models = data;
+            renderModels();
+            loadActiveModel();
+        })
+        .catch(err => {
+            document.getElementById('modelList').innerHTML = '<div class="alert alert-error">Failed to load models</div>';
+        });
+}
+
+// Load active model
+function loadActiveModel() {
+    fetch('/api/models/info')
+        .then(r => r.json())
+        .then(data => {
+            const content = document.getElementById('activeModelContent');
+            
+            if (!data.loaded) {
+                content.innerHTML = `
+                    <div class="alert" style="background: rgba(255,255,255,0.2); color: white; border: none;">
+                        <strong>⚠️ No model loaded</strong><br>
+                        Please upload and activate a model to start detection.
+                    </div>
+                `;
+                return;
+            }
+
+            content.innerHTML = `
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+                    <div>
+                        <p style="opacity: 0.9; margin-bottom: 5px;">Model Name</p>
+                        <p style="font-size: 1.2rem; font-weight: 700;">${data.model_name}</p>
+                    </div>
+                    <div>
+                        <p style="opacity: 0.9; margin-bottom: 5px;">Input Size</p>
+                        <p style="font-size: 1.2rem; font-weight: 700;">${data.input_size[0]} x ${data.input_size[1]}</p>
+                    </div>
+                    <div>
+                        <p style="opacity: 0.9; margin-bottom: 5px;">Type</p>
+                        <p style="font-size: 1.2rem; font-weight: 700;">${data.model_type.toUpperCase()}</p>
+                    </div>
+                    <div>
+                        <p style="opacity: 0.9; margin-bottom: 5px;">Status</p>
+                        <p style="font-size: 1.2rem; font-weight: 700;">✅ LOADED</p>
+                    </div>
+                </div>
+            `;
+        });
+}
+
+// Render models
+function renderModels() {
+    const container = document.getElementById('modelList');
+    
+    if (models.length === 0) {
+        container.innerHTML = `
+            <div class="alert alert-info">
+                <strong>No models uploaded yet.</strong><br>
+                Click "Upload Model" to upload your first TFLite model.
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = `
+        <h3 style="margin-bottom: 15px;">All Models</h3>
+        <div class="grid grid-2">
+            ${models.map(model => `
+                <div class="card" style="padding: 20px; ${model.is_active ? 'border: 2px solid #2563eb;' : ''}">
+                    <div class="flex-between" style="margin-bottom: 15px;">
+                        <h3 style="margin: 0;">${model.model_name}</h3>
+                        ${model.is_active ? '<span class="badge badge-success">ACTIVE</span>' : '<span class="badge badge-info">Inactive</span>'}
+                    </div>
+                    
+                    <div style="margin-bottom: 15px;">
+                        <p><strong>Type:</strong> ${model.model_type.toUpperCase()}</p>
+                        <p><strong>Input Size:</strong> ${model.input_width}x${model.input_height}</p>
+                        ${model.accuracy ? `<p><strong>Accuracy:</strong> ${(model.accuracy * 100).toFixed(1)}%</p>` : ''}
+                        ${model.description ? `<p><strong>Description:</strong> ${model.description}</p>` : ''}
+                        <p><small style="color: #6b7280;">Uploaded: ${new Date(model.uploaded_at).toLocaleString()}</small></p>
+                        <p><small style="color: #6b7280;">Path: ${model.model_path}</small></p>
+                    </div>
+
+                    <div class="btn-group">
+                        ${!model.is_active ? 
+                            `<button class="btn btn-primary btn-sm" onclick="activateModel(${model.id})">✅ Activate</button>` : 
+                            '<button class="btn btn-secondary btn-sm" disabled>Active</button>'}
+                    </div>
+                </div>
+            `).join('')}
+        </div>
+    `;
+}
+
+// Open upload modal
+function openUploadModal() {
+    document.getElementById('uploadModal').classList.add('active');
+    document.getElementById('uploadForm').reset();
+    document.getElementById('fileInfo').style.display = 'none';
+    document.getElementById('uploadProgress').style.display = 'none';
+}
+
+// Close upload modal
+function closeUploadModal() {
+    document.getElementById('uploadModal').classList.remove('active');
+    document.getElementById('uploadForm').reset();
+}
+
+// Validate model file
+function validateModelFile() {
+    const fileInput = document.getElementById('modelFile');
+    const file = fileInput.files[0];
+    
+    if (!file) {
+        document.getElementById('fileInfo').style.display = 'none';
+        return;
+    }
+
+    if (!file.name.endsWith('.tflite')) {
+        showAlert('Please select a valid .tflite file', 'error');
+        fileInput.value = '';
+        return;
+    }
+
+    const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+    document.getElementById('fileName').textContent = file.name;
+    document.getElementById('fileSize').textContent = sizeMB + ' MB';
+    document.getElementById('fileInfo').style.display = 'block';
+}
+
+// Upload model
+function uploadModel(event) {
+    event.preventDefault();
+
+    const modelName = document.getElementById('modelName').value;
+    const modelDescription = document.getElementById('modelDescription').value;
+    const modelFile = document.getElementById('modelFile').files[0];
+
+    if (!modelFile) {
+        showAlert('Please select a model file', 'error');
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('model_file', modelFile);
+    formData.append('model_name', modelName);
+    formData.append('description', modelDescription);
+
+    // Show progress
+    document.getElementById('uploadProgress').style.display = 'block';
+    document.getElementById('uploadBtn').disabled = true;
+
+    const xhr = new XMLHttpRequest();
+    
+    xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable) {
+            const percentComplete = (e.loaded / e.total) * 100;
+            document.getElementById('progressBar').style.width = percentComplete + '%';
+            document.getElementById('progressText').textContent = `Uploading... ${percentComplete.toFixed(0)}%`;
+        }
+    });
+
+    xhr.addEventListener('load', () => {
+        document.getElementById('uploadBtn').disabled = false;
+        
+        if (xhr.status === 200) {
+            const response = JSON.parse(xhr.responseText);
+            if (response.status === 'success') {
+                showAlert('Model uploaded successfully!', 'success');
+                closeUploadModal();
+                loadModels();
+            } else {
+                showAlert('Upload failed: ' + response.message, 'error');
+                document.getElementById('uploadProgress').style.display = 'none';
+            }
+        } else {
+            showAlert('Upload failed: Server error', 'error');
+            document.getElementById('uploadProgress').style.display = 'none';
+        }
+    });
+
+    xhr.addEventListener('error', () => {
+        showAlert('Upload failed: Network error', 'error');
+        document.getElementById('uploadBtn').disabled = false;
+        document.getElementById('uploadProgress').style.display = 'none';
+    });
+
+    xhr.open('POST', '/api/models/upload');
+    xhr.send(formData);
+}
+
+// Activate model
+function activateModel(modelId) {
+    if (!confirm('Activate this model? The current active model will be deactivated.')) return;
+
+    showAlert('Activating model...', 'info');
+
+    fetch(`/api/models/${modelId}/activate`, { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'success') {
+                showAlert('Model activated successfully!', 'success');
+                loadModels();
+            } else {
+                showAlert('Failed to activate model: ' + data.message, 'error');
+            }
+        })
+        .catch(err => showAlert('Failed to activate model', 'error'));
+}
+
+// Helper function for alerts
+function showAlert(message, type = 'info') {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type}`;
+    alertDiv.textContent = message;
+    
+    const container = document.querySelector('.container');
+    container.insertBefore(alertDiv, container.firstChild);
+    
+    setTimeout(() => alertDiv.remove(), 5000);
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', loadModels);
+</script>
+{% endblock %}

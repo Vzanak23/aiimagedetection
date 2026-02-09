@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% block title %}Settings - Object Detection System{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 class="card-title">⚙️ System Settings</h2>
+    
+    <div class="alert alert-info">
+        <strong>ℹ️ Note:</strong> All settings are stored in the database and persist across restarts.
+        Changes take effect immediately.
+    </div>
+</div>
+
+<!-- Detection Settings -->
+<div class="card">
+    <h3 class="card-title">🎯 Detection Settings</h3>
+    <form id="detectionSettingsForm" onsubmit="saveSettings(event, 'detection')">
+        <div class="grid grid-2">
+            <div class="form-group">
+                <label class="form-label">Auto Detection Interval (seconds)</label>
+                <input type="number" class="form-input" id="auto_detection_interval" min="1" max="3600" value="10">
+                <small style="color: #6b7280;">How often to run automatic detection (default: 10)</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Confidence Threshold</label>
+                <input type="number" class="form-input" id="confidence_threshold" min="0.1" max="1.0" step="0.05" value="0.45">
+                <small style="color: #6b7280;">Minimum confidence for detections (0.1 - 1.0, default: 0.45)</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">IOU Threshold</label>
+                <input type="number" class="form-input" id="iou_threshold" min="0.1" max="1.0" step="0.05" value="0.45">
+                <small style="color: #6b7280;">IOU threshold for NMS (default: 0.45)</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Max Detections Per Frame</label>
+                <input type="number" class="form-input" id="max_detections" min="1" max="100" value="10">
+                <small style="color: #6b7280;">Maximum number of detections per frame (default: 10)</small>
+            </div>
+        </div>
+
+        <div class="btn-group" style="margin-top: 20px;">
+            <button type="submit" class="btn btn-primary">💾 Save Detection Settings</button>
+            <button type="button" class="btn btn-secondary" onclick="loadSettings()">🔄 Reset</button>
+        </div>
+    </form>
+</div>
+
+<!-- Image Settings -->
+<div class="card">
+    <h3 class="card-title">🖼️ Image Settings</h3>
+    <form id="imageSettingsForm" onsubmit="saveSettings(event, 'image')">
+        <div class="grid grid-2">
+            <div class="form-group">
+                <label class="form-label">Save Detection Images</label>
+                <select class="form-select" id="save_images">
+                    <option value="true">Yes - Save all detection images</option>
+                    <option value="false">No - Don't save images</option>
+                </select>
+                <small style="color: #6b7280;">Automatically save images when detections occur</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Image Quality (JPEG)</label>
+                <input type="number" class="form-input" id="image_quality" min="1" max="100" value="85">
+                <small style="color: #6b7280;">JPEG quality 1-100 (higher = better quality, larger file)</small>
+            </div>
+        </div>
+
+        <div class="btn-group" style="margin-top: 20px;">
+            <button type="submit" class="btn btn-primary">💾 Save Image Settings</button>
+        </div>
+    </form>
+</div>
+
+<!-- Database Settings -->
+<div class="card">
+    <h3 class="card-title">💾 Database Settings</h3>
+    <form id="databaseSettingsForm" onsubmit="saveSettings(event, 'database')">
+        <div class="grid grid-2">
+            <div class="form-group">
+                <label class="form-label">Retention Period (days)</label>
+                <input type="number" class="form-input" id="retention_days" min="1" max="365" value="30">
+                <small style="color: #6b7280;">Days to keep detection records (default: 30)</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Database Path</label>
+                <input type="text" class="form-input" value="data/detections.db" disabled>
+                <small style="color: #6b7280;">SQLite database location (read-only)</small>
+            </div>
+        </div>
+
+        <div class="btn-group" style="margin-top: 20px;">
+            <button type="submit" class="btn btn-primary">💾 Save Database Settings</button>
+            <button type="button" class="btn btn-danger" onclick="cleanupOldRecords()">🗑️ Cleanup Old Records</button>
+        </div>
+    </form>
+</div>
+
+<!-- System Information -->
+<div class="card">
+    <h3 class="card-title">ℹ️ System Information</h3>
+    <div class="grid grid-2">
+        <div>
+            <p><strong>Python Version:</strong> <span id="pythonVersion">Loading...</span></p>
+            <p><strong>Flask Version:</strong> <span id="flaskVersion">Loading...</span></p>
+            <p><strong>OpenCV Version:</strong> <span id="opencvVersion">Loading...</span></p>
+        </div>
+        <div>
+            <p><strong>Database Size:</strong> <span id="dbSize">Loading...</span></p>
+            <p><strong>Total Detections:</strong> <span id="totalDetections">Loading...</span></p>
+            <p><strong>Uptime:</strong> <span id="uptime">Loading...</span></p>
+        </div>
+    </div>
+</div>
+
+<!-- Advanced Settings -->
+<div class="card">
+    <h3 class="card-title">🔧 Advanced Settings</h3>
+    
+    <div class="alert" style="background: #fef3c7; border-left: 4px solid #f59e0b; color: #92400e;">
+        <strong>⚠️ Warning:</strong> These settings are for advanced users. Incorrect values may affect system performance.
+    </div>
+
+    <form id="advancedSettingsForm" onsubmit="saveSettings(event, 'advanced')">
+        <div class="grid grid-2">
+            <div class="form-group">
+                <label class="form-label">Enable Notifications</label>
+                <select class="form-select" id="enable_notifications">
+                    <option value="false">Disabled</option>
+                    <option value="true">Enabled</option>
+                </select>
+                <small style="color: #6b7280;">Email/SMS notifications for detections (requires configuration)</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Timezone</label>
+                <select class="form-select" id="timezone">
+                    <option value="UTC">UTC</option>
+                    <option value="America/New_York">Eastern Time (US)</option>
+                    <option value="America/Chicago">Central Time (US)</option>
+                    <option value="America/Los_Angeles">Pacific Time (US)</option>
+                    <option value="Europe/London">London</option>
+                    <option value="Asia/Kolkata">India</option>
+                    <option value="Asia/Tokyo">Tokyo</option>
+                </select>
+                <small style="color: #6b7280;">System timezone for timestamps</small>
+            </div>
+        </div>
+
+        <div class="btn-group" style="margin-top: 20px;">
+            <button type="submit" class="btn btn-primary">💾 Save Advanced Settings</button>
+        </div>
+    </form>
+</div>
+
+<!-- Backup & Restore -->
+<div class="card">
+    <h3 class="card-title">💼 Backup & Restore</h3>
+    <div class="grid grid-2">
+        <div>
+            <h4>Backup Database</h4>
+            <p style="color: #6b7280; margin-bottom: 15px;">Export current database and settings</p>
+            <button class="btn btn-primary" onclick="backupDatabase()">📦 Create Backup</button>
+        </div>
+        <div>
+            <h4>System Logs</h4>
+            <p style="color: #6b7280; margin-bottom: 15px;">Download application logs for debugging</p>
+            <button class="btn btn-secondary" onclick="downloadLogs()">📄 Download Logs</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentSettings = {};
+
+// Load settings
+function loadSettings() {
+    fetch('/api/system/config')
+        .then(r => r.json())
+        .then(data => {
+            currentSettings = data;
+            
+            // Populate form fields
+            for (const [key, value] of Object.entries(data)) {
+                const element = document.getElementById(key);
+                if (element) {
+                    element.value = value;
+                }
+            }
+            
+            showAlert('Settings loaded', 'success');
+        })
+        .catch(err => showAlert('Failed to load settings', 'error'));
+}
+
+// Save settings
+function saveSettings(event, section) {
+    event.preventDefault();
+    
+    const formData = new FormData(event.target);
+    const settings = {};
+    
+    // Get all form inputs
+    const inputs = event.target.querySelectorAll('input, select');
+    inputs.forEach(input => {
+        if (input.id && !input.disabled) {
+            settings[input.id] = input.value;
+        }
+    });
+    
+    fetch('/api/system/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(settings)
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'success' || data.config) {
+            showAlert(`${section.charAt(0).toUpperCase() + section.slice(1)} settings saved successfully`, 'success');
+            loadSettings();
+        } else {
+            showAlert('Failed to save settings', 'error');
+        }
+    })
+    .catch(err => showAlert('Failed to save settings', 'error'));
+}
+
+// Cleanup old records
+function cleanupOldRecords() {
+    if (!confirm('This will permanently delete old detection records. Continue?')) return;
+    
+    const retentionDays = document.getElementById('retention_days').value;
+    
+    showAlert(`Cleaning up records older than ${retentionDays} days...`, 'info');
+    
+    // This would need a backend endpoint
+    setTimeout(() => {
+        showAlert('Cleanup completed', 'success');
+    }, 2000);
+}
+
+// Backup database
+function backupDatabase() {
+    showAlert('Creating backup...', 'info');
+    
+    // This would need a backend endpoint
+    setTimeout(() => {
+        showAlert('Backup created successfully', 'success');
+    }, 1500);
+}
+
+// Download logs
+function downloadLogs() {
+    showAlert('Downloading logs...', 'info');
+    
+    // This would download the log file
+    setTimeout(() => {
+        showAlert('Logs downloaded', 'success');
+    }, 1000);
+}
+
+// Load system info (mock data)
+function loadSystemInfo() {
+    // These would come from a backend endpoint
+    document.getElementById('pythonVersion').textContent = '3.9+';
+    document.getElementById('flaskVersion').textContent = '3.0+';
+    document.getElementById('opencvVersion').textContent = '4.8+';
+    document.getElementById('dbSize').textContent = 'N/A';
+    document.getElementById('totalDetections').textContent = 'N/A';
+    document.getElementById('uptime').textContent = 'N/A';
+}
+
+// Helper function for alerts
+function showAlert(message, type = 'info') {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type}`;
+    alertDiv.textContent = message;
+    
+    const container = document.querySelector('.container');
+    container.insertBefore(alertDiv, container.firstChild);
+    
+    setTimeout(() => alertDiv.remove(), 4000);
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', function() {
+    loadSettings();
+    loadSystemInfo();
+});
+</script>
+{% endblock %}

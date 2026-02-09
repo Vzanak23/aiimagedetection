@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>{% block title %}AI Vision Platform{% endblock %}</title>
+
+<link rel="stylesheet" href="/static/css/app.css">
+{% block extra_css %}{% endblock %}
+</head>
+
+<body>
+
+<div class="layout">
+
+<!-- SIDEBAR -->
+<aside class="sidebar" id="sidebar">
+
+    <!-- COMPANY LOGO -->
+    <div class="sidebar-logo">
+        <img src="/static/images/company-logo.png" alt="Company Logo">
+        <span class="company-name">Your Company</span>
+    </div>
+
+    <!-- MENU -->
+    <nav class="menu">
+        <a href="/" class="{% if request.path == '/' %}active{% endif %}">Dashboard</a>
+        <a href="/cameras">Cameras</a>
+        <a href="/models">Models</a>
+        <a href="/labels">Labels</a>
+        <a href="/reports">Reports</a>
+        <a href="/settings">Settings</a>
+    </nav>
+
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+
+<!-- TOP HEADER -->
+<header class="topbar">
+    <button class="mobile-toggle" onclick="toggleSidebar()">☰</button>
+    <span class="project-title">AI Object Detection System</span>
+</header>
+
+<main class="content">
+    {% block content %}{% endblock %}
+</main>
+
+</div>
+</div>
+
+<script>
+function toggleSidebar() {
+    document.getElementById("sidebar").classList.toggle("open");
+}
+</script>
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>

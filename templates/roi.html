@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+
+<h3>ROI Editor</h3>
+
+<canvas id="canvas" class="border"></canvas>
+<button class="btn btn-primary mt-2" onclick="saveROI()">Save ROI</button>
+
+<script>
+let canvas=document.getElementById("canvas")
+let ctx=canvas.getContext("2d")
+canvas.width=800
+canvas.height=450
+
+let points=[]
+
+canvas.onclick=(e)=>{
+ let r=canvas.getBoundingClientRect()
+ let x=e.clientX-r.left
+ let y=e.clientY-r.top
+ points.push([x,y])
+ draw()
+}
+
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height)
+ ctx.beginPath()
+ points.forEach((p,i)=> i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]))
+ ctx.strokeStyle="red"
+ ctx.stroke()
+}
+
+function saveROI(){
+ fetch("/api/save_roi",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"polygon",points})})
+ alert("ROI Saved")
+}
+</script>
+
+{% endblock %}

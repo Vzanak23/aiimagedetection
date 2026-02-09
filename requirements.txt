@@ -1,0 +1,15 @@
+Flask==3.0.0
+Flask-CORS==4.0.0
+numpy
+opencv-python
+
+Werkzeug==3.0.1
+
+# Optional: For full TensorFlow support (alternative to tflite-runtime)
+tensorflow
+
+# Optional: For Raspberry Pi camera
+# picamera2
+
+# Development dependencies
+python-dotenv==1.0.0

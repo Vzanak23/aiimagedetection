@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+{% block title %}Label Management - Object Detection System{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="flex-between" style="margin-bottom: 20px;">
+        <h2 class="card-title" style="margin: 0; border: none; padding: 0;">🏷️ Label Management</h2>
+        <button class="btn btn-primary" onclick="openAddLabelModal()">➕ Add Label</button>
+    </div>
+
+    <div class="alert alert-info">
+        <strong>ℹ️ About Labels:</strong> Labels define the classes your model can detect. 
+        Add all classes that your model outputs. Colors help visualize different detections.
+    </div>
+
+    <!-- Label List -->
+    <div id="labelList" style="margin-top: 20px;">
+        <div class="text-center">
+            <div class="spinner"></div>
+            <p>Loading labels...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Add/Edit Label Modal -->
+<div class="modal" id="labelModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title" id="labelModalTitle">Add Label</h2>
+            <button class="modal-close" onclick="closeLabelModal()">&times;</button>
+        </div>
+        <form id="labelForm" onsubmit="saveLabel(event)">
+            <input type="hidden" id="labelId">
+            
+            <div class="form-group">
+                <label class="form-label">Label Name *</label>
+                <input type="text" class="form-input" id="labelName" required placeholder="e.g., Defect, Good, Crack">
+                <small style="color: #6b7280;">The class name as output by your model</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Label Code</label>
+                <input type="text" class="form-input" id="labelCode" maxlength="10" placeholder="e.g., DEF, OK, CRK">
+                <small style="color: #6b7280;">Short code for reports (optional, auto-generated if empty)</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Color *</label>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="color" class="form-input" id="labelColor" value="#FF0000" required style="width: 80px; height: 50px; cursor: pointer;">
+                    <input type="text" class="form-input" id="labelColorHex" value="#FF0000" pattern="^#[0-9A-Fa-f]{6}$" style="flex: 1;" oninput="updateColorPicker(this.value)">
+                </div>
+                <small style="color: #6b7280;">Color for visualization on detection overlays</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Preview</label>
+                <div id="labelPreview" style="padding: 15px; border-radius: 8px; background: #f9fafb; display: flex; align-items: center; gap: 10px;">
+                    <div id="previewColor" style="width: 30px; height: 30px; border-radius: 6px; background: #FF0000;"></div>
+                    <div>
+                        <strong id="previewName">Label Name</strong>
+                        <div><small id="previewCode">CODE</small></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="btn-group">
+                <button type="submit" class="btn btn-primary">💾 Save Label</button>
+                <button type="button" class="btn btn-secondary" onclick="closeLabelModal()">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Predefined Color Palette -->
+<div class="card" style="margin-top: 20px;">
+    <h3 class="card-title">🎨 Quick Color Palette</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px;">
+        <div onclick="selectColor('#ef4444')" style="background: #ef4444; color: white; padding: 15px; border-radius: 8px; cursor: pointer; text-align: center; font-weight: 600;">
+            Red<br>#ef4444
+        </div>
+        <div onclick="selectColor('#22c55e')" style="background: #22c55e; color: white; padding: 15px; border-radius: 8px; cursor: pointer; text-align: center; font-weight: 600;">
+            Green<br>#22c55e
+        </div>
+        <div onclick="selectColor('#3b82f6')" style="background: #3b82f6; color: white; padding: 15px; border-radius: 8px; cursor: pointer; text-align: center; font-weight: 600;">
+            Blue<br>#3b82f6
+        </div>
+        <div onclick="selectColor('#f59e0b')" style="background: #f59e0b; color: white; padding: 15px; border-radius: 8px; cursor: pointer; text-align: center; font-weight: 600;">
+            Orange<br>#f59e0b
+        </div>
+        <div onclick="selectColor('#a855f7')" style="background: #a855f7; color: white; padding: 15px; border-radius: 8px; cursor: pointer; text-align: center; font-weight: 600;">
+            Purple<br>#a855f7
+        </div>
+        <div onclick="selectColor('#ec4899')" style="background: #ec4899; color: white; padding: 15px; border-radius: 8px; cursor: pointer; text-align: center; font-weight: 600;">
+            Pink<br>#ec4899
+        </div>
+        <div onclick="selectColor('#14b8a6')" style="background: #14b8a6; color: white; padding: 15px; border-radius: 8px; cursor: pointer; text-align: center; font-weight: 600;">
+            Teal<br>#14b8a6
+        </div>
+        <div onclick="selectColor('#eab308')" style="background: #eab308; color: white; padding: 15px; border-radius: 8px; cursor: pointer; text-align: center; font-weight: 600;">
+            Yellow<br>#eab308
+        </div>
+    </div>
+</div>
+
+<script>
+let labels = [];
+let editingLabelId = null;
+
+// Load labels
+function loadLabels() {
+    fetch('/api/labels')
+        .then(r => r.json())
+        .then(data => {
+            labels = data;
+            renderLabels();
+        })
+        .catch(err => {
+            document.getElementById('labelList').innerHTML = '<div class="alert alert-error">Failed to load labels</div>';
+        });
+}
+
+// Render labels
+function renderLabels() {
+    const container = document.getElementById('labelList');
+    
+    if (labels.length === 0) {
+        container.innerHTML = `
+            <div class="alert alert-info">
+                <strong>No labels configured yet.</strong><br>
+                Click "Add Label" to add your first detection class label.
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = `
+        <div class="grid grid-3">
+            ${labels.map(label => `
+                <div class="card" style="padding: 20px;">
+                    <div class="flex-between" style="margin-bottom: 15px;">
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <div style="width: 30px; height: 30px; border-radius: 6px; background: ${label.color};"></div>
+                            <div>
+                                <h3 style="margin: 0;">${label.label_name}</h3>
+                                <small style="color: #6b7280;">${label.label_code || 'N/A'}</small>
+                            </div>
+                        </div>
+                        ${label.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-danger">Inactive</span>'}
+                    </div>
+                    
+                    <div style="margin-bottom: 15px;">
+                        <p><strong>Color:</strong> ${label.color}</p>
+                        <p><small style="color: #6b7280;">Created: ${new Date(label.created_at).toLocaleDateString()}</small></p>
+                    </div>
+
+                    <div class="btn-group">
+                        <button class="btn btn-secondary btn-sm" onclick="editLabel(${label.id})">✏️ Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteLabel(${label.id})">🗑️ Delete</button>
+                    </div>
+                </div>
+            `).join('')}
+        </div>
+    `;
+}
+
+// Update color picker when hex input changes
+function updateColorPicker(hex) {
+    if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+        document.getElementById('labelColor').value = hex;
+        updatePreview();
+    }
+}
+
+// Update hex input when color picker changes
+document.addEventListener('DOMContentLoaded', function() {
+    const colorPicker = document.getElementById('labelColor');
+    if (colorPicker) {
+        colorPicker.addEventListener('input', function() {
+            document.getElementById('labelColorHex').value = this.value;
+            updatePreview();
+        });
+    }
+    
+    // Update preview on name and code change
+    const labelNameInput = document.getElementById('labelName');
+    const labelCodeInput = document.getElementById('labelCode');
+    
+    if (labelNameInput) {
+        labelNameInput.addEventListener('input', updatePreview);
+    }
+    if (labelCodeInput) {
+        labelCodeInput.addEventListener('input', updatePreview);
+    }
+    
+    loadLabels();
+});
+
+// Update preview
+function updatePreview() {
+    const name = document.getElementById('labelName').value || 'Label Name';
+    const code = document.getElementById('labelCode').value || 'CODE';
+    const color = document.getElementById('labelColor').value;
+    
+    document.getElementById('previewName').textContent = name;
+    document.getElementById('previewCode').textContent = code;
+    document.getElementById('previewColor').style.background = color;
+}
+
+// Select color from palette
+function selectColor(color) {
+    document.getElementById('labelColor').value = color;
+    document.getElementById('labelColorHex').value = color;
+    updatePreview();
+    
+    // Scroll to modal if open
+    const modal = document.getElementById('labelModal');
+    if (modal.classList.contains('active')) {
+        modal.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+}
+
+// Open add label modal
+function openAddLabelModal() {
+    editingLabelId = null;
+    document.getElementById('labelModalTitle').textContent = 'Add Label';
+    document.getElementById('labelForm').reset();
+    document.getElementById('labelId').value = '';
+    document.getElementById('labelColor').value = '#FF0000';
+    document.getElementById('labelColorHex').value = '#FF0000';
+    updatePreview();
+    document.getElementById('labelModal').classList.add('active');
+}
+
+// Close label modal
+function closeLabelModal() {
+    document.getElementById('labelModal').classList.remove('active');
+    document.getElementById('labelForm').reset();
+    editingLabelId = null;
+}
+
+// Edit label
+function editLabel(labelId) {
+    const label = labels.find(l => l.id === labelId);
+    if (!label) return;
+
+    editingLabelId = labelId;
+    document.getElementById('labelModalTitle').textContent = 'Edit Label';
+    document.getElementById('labelId').value = label.id;
+    document.getElementById('labelName').value = label.label_name;
+    document.getElementById('labelCode').value = label.label_code || '';
+    document.getElementById('labelColor').value = label.color;
+    document.getElementById('labelColorHex').value = label.color;
+    
+    updatePreview();
+    document.getElementById('labelModal').classList.add('active');
+}
+
+// Save label
+function saveLabel(event) {
+    event.preventDefault();
+
+    const labelData = {
+        label_name: document.getElementById('labelName').value,
+        label_code: document.getElementById('labelCode').value || null,
+        color: document.getElementById('labelColor').value
+    };
+
+    const method = editingLabelId ? 'PUT' : 'POST';
+    const url = editingLabelId ? `/api/labels/${editingLabelId}` : '/api/labels';
+
+    fetch(url, {
+        method: method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(labelData)
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'success' || data.label_id) {
+            showAlert(editingLabelId ? 'Label updated successfully' : 'Label added successfully', 'success');
+            closeLabelModal();
+            loadLabels();
+        } else {
+            showAlert('Failed to save label: ' + (data.message || 'Unknown error'), 'error');
+        }
+    })
+    .catch(err => showAlert('Failed to save label', 'error'));
+}
+
+// Delete label
+function deleteLabel(labelId) {
+    if (!confirm('Are you sure you want to delete this label?')) return;
+
+    fetch(`/api/labels/${labelId}`, { method: 'DELETE' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'success') {
+                showAlert('Label deleted successfully', 'success');
+                loadLabels();
+            } else {
+                showAlert('Failed to delete label: ' + data.message, 'error');
+            }
+        })
+        .catch(err => showAlert('Failed to delete label', 'error'));
+}
+
+// Helper function for alerts
+function showAlert(message, type = 'info') {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type}`;
+    alertDiv.textContent = message;
+    
+    const container = document.querySelector('.container');
+    container.insertBefore(alertDiv, container.firstChild);
+    
+    setTimeout(() => alertDiv.remove(), 5000);
+}
+</script>
+{% endblock %}
